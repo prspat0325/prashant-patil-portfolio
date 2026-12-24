@@ -1,10 +1,37 @@
 import profile from './data/profile'
-import ClusterWheel from './components/ClusterWheel'
-import Console from './components/Console'
 
 const { identity, experience, incidents, skillGroups, certifications, certificationsVerifyUrl, education, projects } = profile
 const RESUME = '/resume-prashant-patil.pdf'
 const external = { target: '_blank', rel: 'noreferrer' }
+
+// Seven-spoke wheel outline: a quiet nod to Kubernetes behind the summary panel.
+const rim = Array.from({ length: 7 }, (_, i) => {
+  const angle = (i / 7) * 2 * Math.PI - Math.PI / 2
+  return [100 + 92 * Math.cos(angle), 100 + 92 * Math.sin(angle)]
+})
+
+function Glance() {
+  return (
+    <div className="glance">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <polygon points={rim.map((p) => p.join()).join(' ')} />
+        {rim.map(([x, y]) => <line key={x} x1="100" y1="100" x2={x} y2={y} />)}
+      </svg>
+      <div className="panel">
+        <ul className="figures">
+          <li><strong>3+</strong> years in fintech</li>
+          <li><strong>10+</strong> environments migrated</li>
+          <li><strong>{certifications.length}</strong> certifications</li>
+        </ul>
+        <dl>
+          <dt>Current role</dt><dd>{experience[0].role}, {experience[0].company}</dd>
+          <dt>Certified in</dt><dd>Kubernetes (CKA, KCSA, KCNA), Terraform</dd>
+          <dt>Works with</dt><dd>AWS, Kubernetes, Terraform, Helm, Argo CD, Jenkins</dd>
+        </dl>
+      </div>
+    </div>
+  )
+}
 
 function Job({ job }) {
   return (
@@ -14,7 +41,7 @@ function Job({ job }) {
         <p className="company">{job.company}</p>
         <p className="muted">{job.dates}<br />{job.location}</p>
       </header>
-      <ul>{job.bullets.map((b) => <li key={b}>{b}</li>)}</ul>
+      <ul className="bullets">{job.bullets.map((b) => <li key={b}>{b}</li>)}</ul>
     </article>
   )
 }
@@ -35,18 +62,19 @@ export default function App() {
         </header>
         <div className="hero-grid">
           <div>
-            <h1>DevOps engineer keeping bank workloads running on AWS and Kubernetes</h1>
+            <h1>CKA-certified DevOps Engineer for Kubernetes, AWS and Terraform</h1>
             <p className="lede">
-              I’m Prashant, with 3+ years in fintech at Nasdaq. I build CI/CD pipelines, automate
-              infrastructure with Terraform, and have moved 10+ environments from OCI-Exadata to AWS.
+              I’m Prashant, with 3+ years in regulated fintech at Nasdaq. I deliver CI/CD pipelines,
+              Kubernetes workloads and Terraform-managed AWS infrastructure for global banking
+              clients, and have migrated 10+ environments from OCI-Exadata to AWS.
             </p>
             <div className="actions">
               <a className="button primary" href={RESUME} download>Download resume</a>
               <a className="button" href={`mailto:${identity.email}`}>Email me</a>
             </div>
-            <p className="facts">{identity.location} · KCNA certified</p>
+            <p className="facts">{identity.location}</p>
           </div>
-          <ClusterWheel />
+          <Glance />
         </div>
       </div>
 
@@ -57,8 +85,8 @@ export default function App() {
         </section>
 
         <section id="incidents" className="band tint">
-          <h2>Production issues I’ve resolved</h2>
-          <p className="intro">Three root cause analyses from client environments at Nasdaq.</p>
+          <h2>Issues I’ve resolved</h2>
+          <p className="intro">Root cause analysis from my work as a DevOps Engineer at Nasdaq.</p>
           <div className="incidents">
             {incidents.map((i) => (
               <article key={i.id}>
@@ -85,28 +113,16 @@ export default function App() {
           </dl>
         </section>
 
-        <section id="console" className="band night">
-          <div className="console-grid">
-            <div>
-              <h2>Query this resume with kubectl</h2>
-              <p className="intro">
-                A small simulated shell over the same data as this page. Jobs, incidents, certs and
-                projects are resources; skills are pods. Type a command or pick one.
-              </p>
-            </div>
-            <Console />
-          </div>
-        </section>
-
         <section id="projects" className="band">
           <h2>Projects</h2>
           <div className="projects">
             {projects.map((p) => (
               <article key={p.id}>
                 <h3>{p.name}</h3>
-                <p>{p.description}</p>
+                <p className="muted">{p.dates}</p>
+                <ul className="bullets">{p.bullets.map((b) => <li key={b}>{b}</li>)}</ul>
                 <p className="muted">{p.tech.join(', ')}</p>
-                <a href={p.link.url} {...external}>{p.link.label}</a>
+                {p.link && <a href={p.link.url} {...external}>{p.link.label}</a>}
               </article>
             ))}
           </div>
@@ -119,7 +135,7 @@ export default function App() {
               <ul className="records">
                 {certifications.map((c) => (
                   <li key={c.id}>
-                    <div><h3>{c.name}</h3><p className="muted">{c.issuer}{c.credential && `, ID ${c.credential}`}</p></div>
+                    <div><h3>{c.name}</h3><p className="muted">{c.issuer}</p></div>
                     <span>{c.date}</span>
                   </li>
                 ))}
