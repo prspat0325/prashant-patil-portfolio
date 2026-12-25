@@ -33,7 +33,7 @@ const profile = {
     {
       id: 'scripting',
       category: 'Scripting & Data',
-      skills: ['Python', 'Bash/Shell', 'YAML', 'Linux', 'HTTP/HTTPS', 'Proxy Configuration', 'PostgreSQL', 'DynamoDB'],
+      skills: ['Bash/Shell', 'YAML', 'Linux', 'HTTP/HTTPS', 'Proxy Configuration', 'PostgreSQL', 'DynamoDB'],
     },
     {
       id: 'practices',
