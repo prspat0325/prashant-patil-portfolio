@@ -1,8 +1,10 @@
 import { T, INK, blob, hash, sprite, text } from './pixels'
 import { H, W, artwork, layout, paintGround, paintShadows, resolve, rules } from './world'
-import { CAST, cat, dog, person } from './people'
+import { CAST, bird, cat, dog, heart, person } from './people'
 import { duck, gull } from './props'
-import { AREAS, NPCS } from './town'
+import { AREAS } from './town'
+import { NPCS, REACT, SITTING } from './chat'
+import { Life } from './life'
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' }
@@ -25,17 +27,18 @@ function buildTown() {
   const pet = (frames) => { const right = frames.map((f) => sprite(f.width, f.height, (r, g) => { g.translate(f.width, 0); g.scale(-1, 1); g.drawImage(f, 0, 0) })); return { left: frames, right, up: right, down: frames } }
   const looks = Object.fromEntries(Object.entries(CAST).map(([k, v]) => [k, person(v)]))
   looks.dog = pet(pets.dog); looks.cat = pet(pets.cat)
-  town = { ground, objects, solid, things, grounds, cloud, bubble, arrow, looks, duck: duck(), gulls: [gull(0), gull(1)] }
+  town = { ground, objects, solid, things, grounds, cloud, bubble, arrow, looks, duck: duck(), gulls: [gull(0), gull(1)], birds: [bird(0), bird(1), bird(2)], heart: heart() }
   return town
 }
 
 export class Engine {
-  constructor(canvas, { onInteract, onArea, still = false }) {
-    Object.assign(this, { canvas, onInteract, onArea, still, t: 0, paused: true, title: true, running: false, held: [], queued: null, area: undefined, visited: new Set() })
+  constructor(canvas, { onInteract, onArea, onSit, layer, still = false }) {
+    Object.assign(this, { canvas, onInteract, onArea, onSit, still, t: 0, paused: true, title: true, running: false, held: [], queued: null, area: undefined, visited: new Set() })
     this.g = canvas.getContext('2d')
     this.town = buildTown()
     this.player = this.actor({ look: 'player', x: 20, y: 19, dir: 'right' })
     this.npcs = NPCS.map((n) => this.actor(n))
+    this.life = new Life(this, layer)
     this.last = performance.now()
     const tick = (now) => {
       this.frame = requestAnimationFrame(tick)
@@ -47,7 +50,7 @@ export class Engine {
     this.frame = requestAnimationFrame(tick)
   }
 
-  destroy() { cancelAnimationFrame(this.frame) }
+  destroy() { cancelAnimationFrame(this.frame); this.life.clear() }
 
   actor(n) { return { ...n, home: [n.x, n.y], fx: n.x, fy: n.y, k: 1, foot: 0, bump: 0, wait: 1 + hash(n.x, n.y) * 3 } }
 
@@ -58,6 +61,7 @@ export class Engine {
     const zoom = Math.max(1, Math.round(Math.min(w / (tall ? 170 : 240), h / (tall ? 150 : 160))))
     this.canvas.width = Math.ceil(w / zoom)
     this.canvas.height = Math.ceil(h / zoom)
+    this.css = zoom / dpr
     this.canvas.style.width = `${(this.canvas.width * zoom) / dpr}px`
     this.canvas.style.height = `${(this.canvas.height * zoom) / dpr}px`
     this.draw()
@@ -77,17 +81,72 @@ export class Engine {
   blocked(x, y) { return x < 0 || y < 0 || x >= W || y >= H || this.town.solid[y][x] || !!this.someoneAt(x, y) }
 
   facing() {
-    const [dx, dy] = DIRS[this.player.dir]
+    const p = this.player
+    if (p.sit) {
+      const by = this.npcs.find((n) => n.sit && n.y === p.y && Math.abs(n.x - p.x) === 1)
+      return by ? { type: 'npc', npc: by, x: by.x, y: by.y } : { type: 'seat', x: p.x, y: p.y }
+    }
+    const [dx, dy] = DIRS[p.dir]
     const x = this.player.x + dx, y = this.player.y + dy
     const npc = this.someoneAt(x, y)
     return npc ? { type: 'npc', npc, x, y } : this.town.things.has(`${x},${y}`) ? { ...this.town.things.get(`${x},${y}`), x, y } : null
   }
 
   interact() {
-    const f = this.facing()
-    if (!f || this.player.k < 1) return
-    if (f.npc) f.npc.dir = OPPOSITE[this.player.dir]
-    this.onInteract(f)
+    const f = this.facing(), p = this.player
+    if (!f || p.k < 1) return
+    if (f.type === 'seat') return this.think()
+    if (f.type === 'bench') return this.sitDown(f)
+    if (f.npc && !f.npc.sit) f.npc.dir = OPPOSITE[p.dir]
+    if (f.npc?.pet) return this.pet(f.npc)
+    if (f.npc) { this.life.hush(); f.npc.turn = (f.npc.turn ?? -1) + 1; f.npc.hiAt = this.t; return this.onInteract({ ...f, lines: f.npc.talks[f.npc.turn % f.npc.talks.length] }) }
+    const answer = REACT[f.kind]
+    if (!answer) return this.onInteract(f)
+    const [me, it] = answer.lines[(f.o.hits = (f.o.hits ?? -1) + 1) % answer.lines.length]
+    this.life.chat(p, me, f.o, it)
+    this.life.fx(answer.fx, f)
+    this.onInteract({ type: 'react', text: [me, it].filter(Boolean).join(' ') })
+  }
+
+  pet(n) {
+    n.turn = (n.turn ?? -1) + 1
+    const me = n.me[n.turn % n.me.length], it = n.says[n.turn % n.says.length]
+    this.life.chat(this.player, me, n, it)
+    this.life.fx('hearts', { npc: n })
+    n.hiAt = this.t
+    n.wait = 2
+    if (n.look === 'dog') n.follow = this.t + 25
+    this.onInteract({ type: 'react', text: `${me} ${it}` })
+  }
+
+  sitDown({ x, y }) {
+    const p = this.player
+    p.back = [p.x, p.y]
+    Object.assign(p, { fx: p.x, fy: p.y, x, y, k: 0, dir: 'down', sit: true })
+    this.fresh = false
+    this.queued = null
+    p.thought = -1
+    this.nextThought = this.t + 0.5
+    this.onSit(true)
+    this.onInteract({ type: 'react', text: 'You sit down on the bench. Press a direction to get up.' })
+  }
+
+  think() {
+    const p = this.player
+    p.thought = (p.thought + 1) % SITTING.length
+    this.life.hush()
+    this.life.say(p, SITTING[p.thought], 2.8)
+    this.nextThought = this.t + 9
+  }
+
+  // Get up the way you pressed if there is room, or back to where you came from.
+  standUp(dir) {
+    const p = this.player, [dx, dy] = DIRS[dir] ?? [0, 0]
+    const [x, y] = dir && !this.blocked(p.x + dx, p.y + dy) ? [p.x + dx, p.y + dy] : this.someoneAt(...p.back) ? [p.x, p.y + 1] : p.back
+    if (this.blocked(x, y)) return
+    Object.assign(p, { fx: p.x, fy: p.y, x, y, k: 0, dir: dir ?? 'down', sit: false })
+    this.life.hush()
+    this.onSit(false)
   }
 
   step(a, dir) {
@@ -108,8 +167,13 @@ export class Engine {
     if (!this.paused && p.k === 1) {
       const dir = this.held.at(-1) || this.queued
       this.queued = null
-      if (dir) {
-        const [dx, dy] = DIRS[dir]
+      if (p.sit) {
+        if (dir && this.fresh) this.standUp(dir)
+        else if (this.t > this.nextThought) this.think()
+        this.fresh = false
+      } else if (dir) {
+        const [dx, dy] = DIRS[dir], who = this.someoneAt(p.x + dx, p.y + dy)
+        if (who?.follow > this.t && who.k === 1) Object.assign(who, { fx: who.x, fy: who.y, x: p.x, y: p.y, k: 0 }) // the dog trades places, so it never blocks you
         if (!this.blocked(p.x + dx, p.y + dy)) this.step(p, dir)
         else {
           p.dir = dir
@@ -120,15 +184,31 @@ export class Engine {
       }
     }
     for (const n of this.npcs) {
-      this.advance(n, dt, 0.42)
-      if (!n.roam || this.still || this.paused || n.k < 1 || (n.wait -= dt) > 0) continue
-      n.wait = 0.8 + Math.random() * 3
+      const gap = Math.abs(n.x - p.x) + Math.abs(n.y - p.y)
+      if (n.follow > this.t) {
+        this.advance(n, dt, this.running ? RUN : WALK)
+        if (!this.paused && n.k === 1 && gap > 1) this.chase(n, p)
+        n.home = [n.x, n.y]
+        continue
+      }
+      this.advance(n, dt, n.quick ? 0.26 : 0.42)
+      if (!n.roam || this.still || this.paused || n.k < 1 || (n.wait -= dt) > 0 || gap <= 1) continue
+      n.wait = (n.quick ? 0.2 : 0.8) + Math.random() * (n.quick ? 1.4 : 3)
       const dir = Object.keys(DIRS)[Math.floor(Math.random() * 4)], [dx, dy] = DIRS[dir], x = n.x + dx, y = n.y + dy
       const far = Math.abs(x - n.home[0]) > n.roam || Math.abs(y - n.home[1]) > n.roam
       if (far || this.blocked(x, y) || (x === p.x && y === p.y) || this.town.things.get(`${x},${y - 1}`)?.type === 'door') { if (!far) n.dir = dir } else this.step(n, dir)
     }
+    this.life.update(dt)
     const area = AREAS.find(([, x0, y0, x1, y1]) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)?.[0] ?? null
     if (area !== this.area) { this.area = area; this.onArea(area) }
+  }
+
+  chase(n, p) {
+    const dx = p.x - n.x, dy = p.y - n.y
+    const ways = [dx && (dx > 0 ? 'right' : 'left'), dy && (dy > 0 ? 'down' : 'up')].filter(Boolean)
+    if (Math.abs(dy) > Math.abs(dx)) ways.reverse()
+    const way = ways.find((d) => !this.blocked(n.x + DIRS[d][0], n.y + DIRS[d][1]) && !(n.x + DIRS[d][0] === p.x && n.y + DIRS[d][1] === p.y))
+    if (way) this.step(n, way)
   }
 
   draw() {
@@ -156,22 +236,27 @@ export class Engine {
       else if (o.kind === 'tuft') f = (p.x === o.x && p.y === o.y && p.k < 1) || Math.floor(t * 1.2 + o.x * 0.4) % 4 === 0 ? 1 : 0
       else if (o.kind === 'ship') y += Math.round(Math.sin(t * 1.3))
       else if (o.kind === 'sailboat') { x += Math.sin(t / 9) * 44; y += Math.round(Math.sin(t * 1.7)) }
+      if (o.shake > this.t && !this.still) x += Math.round(Math.sin(this.t * 42) * 1.6)
       list.push([o.key, o.frames[f], x, y])
     }
     for (const a of [...this.npcs, p]) {
-      const [x, y] = pos(a), look = w.looks[a.look][a.dir]
+      const seated = a.sit && a.k === 1
+      const [x, y] = pos(a), look = w.looks[a.look][seated ? 'sit' : a.dir]
       const walking = (a.k < 1 && a.k > 0.15 && a.k < 0.75) || a.bump > 0.17
       const img = look[walking ? (look.length > 2 ? 1 + a.foot : 1) : 0]
-      const lead = a === p ? 0.5 : 0
+      const lead = a.sit ? 1 : a === p ? 0.5 : 0
       if (a === p && this.title) continue
-      list.push([y + T - 0.5 + lead, img, x + (T - img.width) / 2, y + T - img.height - 1, true])
+      list.push([y + T - 0.5 + lead, img, x + (T - img.width) / 2, y + T - img.height - (seated ? 4 : 1), !seated])
     }
+    this.life.stand(list, t)
     list.sort((a, b) => a[0] - b[0])
     for (const [, img, x, y, shadow] of list) {
       if (shadow) { g.fillStyle = 'rgba(34,40,84,.25)'; g.fillRect(Math.round(x + img.width / 2 - 5), Math.round(y + img.height - 2), 10, 3) }
       put(img, x, y)
     }
     this.ambience(put, t)
+    this.life.draw(put, t)
+    this.life.place(pos, cx, cy)
 
     // Arrows over buildings still to visit, and an A bubble over whatever you can use
     if (!this.title) {
@@ -179,7 +264,7 @@ export class Engine {
       for (const o of w.objects) if (o.doors && !this.visited.has(o.place) && !(f?.type === 'door' && f.place === o.place)) {
         put(w.arrow, (o.x + o.w / 2) * T - 5, o.py - 12 + Math.round(Math.sin(t * 4) * 2))
       }
-      if (f) put(w.bubble, f.x * T + 2, f.y * T - (f.npc ? 22 : f.type === 'door' ? 7 : 16) + Math.round(Math.sin(t * 5)))
+      if (f && f.type !== 'seat' && !this.life.busy(p) && !this.life.busy(f.npc ?? f.o)) put(w.bubble, f.x * T + 2, f.y * T - (f.npc ? (f.npc.pet ? 15 : 22) : f.type === 'door' ? 7 : 16) + Math.round(Math.sin(t * 5)))
     }
     g.setTransform(1, 0, 0, 1, 0, 0)
   }
