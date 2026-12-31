@@ -12,6 +12,19 @@ const profile = {
     'CI/CD pipelines, Kubernetes workloads and Terraform-managed AWS infrastructure for global banking ' +
     'clients. Migrated 10+ environments from OCI-Exadata to AWS and drove root cause analysis on ' +
     'critical production issues in Agile teams.',
+  headline: 'CKA-certified DevOps Engineer for Kubernetes, AWS and Terraform',
+  lede: [
+    'I’m Prashant, with 3+ years in regulated fintech at Nasdaq.',
+    'I deliver CI/CD pipelines, Kubernetes workloads and Terraform-managed AWS infrastructure for global banking clients, and have migrated 10+ environments from OCI-Exadata to AWS.',
+  ],
+  figures: [
+    { value: '3+', label: 'years in fintech' },
+    { value: '10+', label: 'environments migrated' },
+    { value: '6', label: 'certifications' },
+  ],
+  certifiedIn: 'Kubernetes (CKA, KCSA, KCNA), Terraform',
+  worksWith: 'AWS, Kubernetes, Terraform, Helm, Argo CD, Jenkins',
+  resume: '/resume-prashant-patil.pdf',
   skillGroups: [
     {
       id: 'cloud',
