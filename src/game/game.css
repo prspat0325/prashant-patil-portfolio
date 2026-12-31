@@ -82,6 +82,20 @@
 .g-more { position: absolute; right: 20px; bottom: 15px; border: 8px solid transparent; border-top: 10px solid var(--red); border-bottom: 0; animation: g-nudge .8s steps(2) infinite; }
 @keyframes g-nudge { 50% { transform: translateY(4px); } }
 
+.g-answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.game .g-answers button { min-height: 44px; padding: 0 14px; border: 3px solid #6d8fe8; background: #eef3ff; font-size: 22px; line-height: 1.05; text-align: left; }
+.game .g-answers button.on { background: #ffe08a; border-color: var(--ink); }
+
+/* Little speech bubbles over people and things */
+.g-says { position: absolute; inset: 0; pointer-events: none; }
+.g-says.off { visibility: hidden; }
+.g-say { position: absolute; left: 0; top: 0; width: max-content; max-width: min(250px, 70%); padding: 5px 11px 6px; background: #fff; border: 3px solid var(--ink); font-size: 21px; line-height: 1.1; text-align: center; will-change: transform; }
+.g-say::before, .g-say::after { content: ''; position: absolute; left: var(--tail); border: 8px solid transparent; border-bottom: 0; margin-left: -8px; top: 100%; border-top-color: var(--ink); }
+.g-say::after { border-width: 5px; border-bottom: 0; margin-left: -5px; margin-top: -1px; border-top-color: #fff; }
+.g-say.under::before, .g-say.under::after { top: auto; bottom: 100%; border-top: 0; border-bottom: 8px solid var(--ink); }
+.g-say.under::after { border-bottom: 5px solid #fff; margin: 0 0 -1px -5px; }
+.g-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 4px 12px; background: var(--ink); color: #fff; font-size: 20px; white-space: nowrap; }
+
 .g-panel { inset: 12px; display: flex; flex-direction: column; padding: 14px 24px 12px; user-select: text; -webkit-user-select: text; animation: g-open .22s steps(5); }
 @keyframes g-open { from { clip-path: inset(48% 48%); } to { clip-path: inset(0); } }
 .g-panel > header { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 3px solid var(--ink); }
@@ -173,6 +187,8 @@
   .g-area { left: 8px; }
   .g-count { right: 8px; }
   .g-talk { left: 8px; right: 8px; bottom: 8px; padding: 18px 28px 20px 18px; font-size: 22px; }
+  .g-say { font-size: 19px; padding: 4px 9px 5px; }
+  .game .g-answers button { font-size: 20px; padding: 0 11px; }
   .g-panel { inset: 6px; padding: 8px 14px 8px; }
   .g-panel h2 { font-size: 27px; }
   .g-menu { grid-auto-rows: minmax(38px, 1fr); gap: 4px; padding: 8px 0 4px; }

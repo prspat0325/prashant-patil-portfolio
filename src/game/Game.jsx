@@ -79,9 +79,11 @@ function RoundButton({ label, name, onPress, onRelease, waitForClick }) {
 }
 
 export default function Game() {
-  const screen = useRef(null), canvas = useRef(null), engine = useRef(null), front = useRef(null), repeat = useRef(null)
+  const screen = useRef(null), canvas = useRef(null), engine = useRef(null), layer = useRef(null), chats = useRef(0), front = useRef(null), repeat = useRef(null)
   const [ui, setUi] = useState({ mode: 'title' })
   const [area, setArea] = useState(null)
+  const [sitting, setSitting] = useState(false)
+  const [heard, setHeard] = useState('')
   const [visited, setVisited] = useState(() => new Set(load(STORE, []).filter((k) => BUILDINGS.includes(k))))
   const [sound, setSound] = useState(() => load(SOUND, false))
   const [still, setStill] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -94,7 +96,7 @@ export default function Game() {
     if (next !== visited) { setVisited(next); save(STORE, [...next]) }
     setUi({ mode: 'place', id, from, finished: next !== visited && next.size === BUILDINGS.length })
   }
-  const talk = (name, lines) => { beep(true); setUi({ mode: 'talk', name, lines }) }
+  const talk = (name, lines) => { beep(true); setUi({ mode: 'talk', n: ++chats.current, name, lines }) }
   const play = () => setUi({ mode: 'play' })
   const begin = () => talk(profile.identity.name, WELCOME)
   const close = () => {
@@ -105,7 +107,8 @@ export default function Game() {
   }
 
   const onInteract = (thing) => {
-    if (thing.npc) return talk(thing.npc.name, thing.npc.lines)
+    if (thing.npc) return talk(thing.npc.name, thing.lines)
+    if (thing.type === 'react') { beep(true); return setHeard(thing.text) }
     if (thing.type === 'door') return openPlace(thing.place)
     if (thing.kind === 'board') return openPlace('resume')
     if (thing.kind === 'mailbox') return openPlace('contact')
@@ -122,12 +125,13 @@ export default function Game() {
     if (mode === 'title') return key === 'a' && begin()
     if (mode === 'play') {
       if (key === 'a') engine.current.interact()
+      else if (key === 'b' && engine.current.player.sit) engine.current.standUp()
       else if (key === 'b') engine.current.running = true
       else engine.current.press(key)
       return
     }
     if (key === 'a') front.current?.a()
-    else if (key === 'b') mode === 'talk' ? front.current?.a() : close()
+    else if (key === 'b') mode === 'talk' ? front.current?.b() : close()
     else front.current?.move(key)
   }
   const release = (key) => {
@@ -140,7 +144,7 @@ export default function Game() {
   latest.current = { press, release, onInteract, mode }
 
   useEffect(() => {
-    const e = new Engine(canvas.current, { onInteract: (t) => latest.current.onInteract(t), onArea: setArea })
+    const e = new Engine(canvas.current, { onInteract: (t) => latest.current.onInteract(t), onArea: setArea, onSit: setSitting, layer: layer.current })
     engine.current = e
     if (import.meta.env.DEV) window.__engine = e
     const fit = () => e.resize(screen.current.clientWidth, screen.current.clientHeight)
@@ -213,6 +217,9 @@ export default function Game() {
         <div className="g-bezel">
           <div className="g-screen" ref={screen} tabIndex={-1}>
             <canvas ref={canvas} role="img" aria-label="Pixel-art map of a seaside town. Each building opens one section of the portfolio. Press Start for a list of all sections." />
+            <div className={`g-says ${mode === 'play' ? '' : 'off'}`} ref={layer} aria-hidden="true" />
+            <p className="g-sr" role="status">{mode === 'play' ? heard : ''}</p>
+            {mode === 'play' && sitting && <p className="g-hint">Any direction to get up</p>}
             {mode === 'title' && (
               <div className="g-title" onClick={begin}>
                 <p className="g-logo">DevOps Harbour</p>
@@ -226,7 +233,7 @@ export default function Game() {
                 <span className="g-count">{visited.size} of {BUILDINGS.length} visited</span>
               </div>
             )}
-            {mode === 'talk' && <Talk key={ui.lines[0]} ref={front} name={ui.name} lines={ui.lines} still={still} onDone={play} />}
+            {mode === 'talk' && <Talk key={ui.n} ref={front} name={ui.name} lines={ui.lines} still={still} onDone={play} />}
             {mode === 'place' && <Place key={ui.id} ref={front} id={ui.id} still={still} onClose={close} />}
             {mode === 'menu' && <Menu ref={front} visited={visited} start={ui.start} onPick={(id) => openPlace(id, 'menu')} onClose={close} />}
           </div>

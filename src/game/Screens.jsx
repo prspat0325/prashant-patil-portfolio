@@ -2,10 +2,13 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { BUILDINGS, PLACES } from './places'
 
 /* Speech box. A finishes the line, then moves to the next one. */
-export const Talk = forwardRef(function Talk({ name, lines, still, onDone }, ref) {
+export const Talk = forwardRef(function Talk({ name, lines: start, still, onDone }, ref) {
+  const [lines, setLines] = useState(start)
+  const [pick, setPick] = useState(0)
   const [i, setI] = useState(0)
   const [shown, setShown] = useState(0)
-  const line = lines[i]
+  const line = lines[i].q ?? lines[i]
+  const answers = lines[i].a
   const full = still || shown >= line.length
 
   useEffect(() => {
@@ -16,16 +19,27 @@ export const Talk = forwardRef(function Talk({ name, lines, still, onDone }, ref
 
   const next = () => {
     if (!full) setShown(line.length)
+    else if (answers) choose(pick)
     else if (i < lines.length - 1) { setI(i + 1); setShown(0) } else onDone()
   }
-  useImperativeHandle(ref, () => ({ a: next, move() {} }))
+  const choose = (n) => { setLines([...lines.slice(0, i + 1), ...answers[n][1]]); setI(i + 1); setShown(0); setPick(0) }
+  useImperativeHandle(ref, () => ({
+    a: next,
+    b: () => (full && answers ? choose(answers.length - 1) : next()),
+    move(dir) { if (full && answers) setPick((pick + (dir === 'up' || dir === 'left' ? answers.length - 1 : 1)) % answers.length) },
+  }))
 
   return (
     <div className="g-talk" onClick={next}>
       {name && <strong>{name}</strong>}
-      <p className="g-sr" role="status">{name ? `${name}: ` : ''}{line}</p>
+      <p className="g-sr" role="status">{name ? `${name}: ` : ''}{line}{answers && ` Answers: ${answers.map((a) => a[0]).join(', ')}. ${answers[pick][0]} is selected.`}</p>
       <p aria-hidden="true">{full ? line : line.slice(0, shown)}<span className="g-unread">{full ? '' : line.slice(shown)}</span></p>
-      {full && <i className="g-more" />}
+      {full && answers && (
+        <div className="g-answers">
+          {answers.map(([label], n) => <button type="button" key={label} className={n === pick ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onPointerEnter={() => setPick(n)} onClick={(e) => { e.stopPropagation(); choose(n) }}>{label}</button>)}
+        </div>
+      )}
+      {full && !answers && <i className="g-more" />}
     </div>
   )
 })

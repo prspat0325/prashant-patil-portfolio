@@ -185,13 +185,20 @@ export function rules(ground, objects) {
     const rows = TALL.has(o.kind) ? Math.floor(o.frames[0].height / T) : /^(tree|pine)/.test(o.kind) ? 2 : 1
     for (let y = Math.max(0, o.y - rows + 1); y <= o.y; y++) for (let x = o.x; x < Math.min(W, o.x + o.w); x++) {
       solid[y][x] = true
-      if (!things.has(`${x},${y}`)) things.set(`${x},${y}`, { type: 'object', kind: o.kind, place: o.place })
+      if (!things.has(`${x},${y}`)) things.set(`${x},${y}`, { type: o.kind === 'bench' ? 'bench' : 'object', kind: o.kind, place: o.place, o })
     }
     if (o.place && o.kind !== 'sign') {
       o.doors = o.w === 6 ? [o.x + 2, o.x + 3] : [o.x + 2]
       for (let x = o.x; x < o.x + o.w; x++) things.delete(`${x},${o.y}`)
       for (const x of o.doors) things.set(`${x},${o.y}`, { type: 'door', place: o.place })
     }
+  }
+  // Water you can reach: the duck pond, and the sea around the dock
+  const pond = { kind: 'pond', mid: 12.8 * T, top: 13.6 * T }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (ground[y][x] !== 'w' || things.has(`${x},${y}`)) continue
+    if (x >= 11 && x <= 14 && y >= 13 && y <= 15) things.set(`${x},${y}`, { type: 'object', kind: 'pond', o: pond })
+    else if ([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => ground[y + b]?.[x + a] === 'd')) things.set(`${x},${y}`, { type: 'object', kind: 'sea', o: { kind: 'sea', mid: x * T + 8, top: y * T } })
   }
   return { solid, things }
 }
